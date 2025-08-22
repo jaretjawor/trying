@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Drag Point Grid Game</title>
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; }
+    #container { display: flex; flex-direction: column; align-items: center; margin-top: 30px; }
+    #question { margin-bottom: 10px; font-size: 1.2em; }
+    #grid {
+      border: 2px solid #333;
+      background: #fafafa;
+      position: relative;
+      width: 440px;
+      height: 440px;
+      margin-bottom: 15px;
+      user-select: none;
+    }
+    .grid-line {
+      stroke: #ccc;
+      stroke-width: 1;
+    }
+    .axis-line {
+      stroke: #333;
+      stroke-width: 2;
+    }
+    .grid-label {
+      font-size: 12px;
+      fill: #333;
+    }
+    #draggable {
+      cursor: grab;
+      transition: fill 0.2s;
+    }
+    #draggable:active {
+      fill: #007bff;
+    }
+    #checkBtn {
+      padding: 8px 18px;
+      font-size: 1em;
+      cursor: pointer;
+      background: #007bff;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      margin-bottom: 10px;
+    }
+    #feedback {
+      font-size: 1.1em;
+      min-height: 24px;
+    }
+  </style>
+</head>
+<body>
+  <div id="container">
+    <div id="question"></div>
+    <svg id="grid" width="440" height="440"></svg>
+    <button id="checkBtn">Check</button>
+    <div id="feedback"></div>
+  </div>
+  <script>
+    // Grid settings
+    const minX = -10, maxX = 10, minY = -10, maxY = 10;
+    const gridSize = 20; // number of grid points per axis
+    const cellSize = 20; // px per grid cell
+    const offset = 20; // px offset for labels
+    const svg = document.getElementById('grid');
+    const questionDiv = document.getElementById('question');
+    const feedbackDiv = document.getElementById('feedback');
+    const checkBtn = document.getElementById('checkBtn');
+
+    let target = { x: 0, y: 0 };
+    let draggable = null;
+    let current = { x: 0, y: 0 };
+
+    function coordToPx(x, y) {
+      // Convert grid coordinates to SVG px
+      return {
+        px: offset + (x - minX) * cellSize,
+        py: offset + (maxY - y) * cellSize
+      };
+    }
+
+    function drawGrid() {
+      svg.innerHTML = '';
+      // Draw grid lines
+      for (let i = minX; i <= maxX; i++) {
+        const { px } = coordToPx(i, minY);
+        const { py } = coordToPx(minX, i);
+        // Vertical
+        svg.innerHTML += `<line x1="${px}" y1="${offset}" x2="${px}" y2="${offset + gridSize * cellSize}" class="grid-line" />`;
+        // Horizontal
+        svg.innerHTML += `<line x1="${offset}" y1="${py}" x2="${offset + gridSize * cellSize}" y2="${py}" class="grid-line" />`;
+      }
+      // Draw axis lines
+      const zeroX = coordToPx(0, minY).px;
+      const zeroY = coordToPx(minX, 0).py;
+      svg.innerHTML += `<line x1="${zeroX}" y1="${offset}" x2="${zeroX}" y2="${offset + gridSize * cellSize}" class="axis-line" />`;
+      svg.innerHTML += `<line x1="${offset}" y1="${zeroY}" x2="${offset + gridSize * cellSize}" y2="${zeroY}" class="axis-line" />`;
+      // Draw labels
+      for (let i = minX; i <= maxX; i++) {
+        const { px } = coordToPx(i, 0);
+        svg.innerHTML += `<text x="${px}" y="${offset + gridSize * cellSize + 15}" class="grid-label" text-anchor="middle">${i}</text>`;
+        const { py } = coordToPx(0, i);
+        svg.innerHTML += `<text x="${offset - 10}" y="${py + 4}" class="grid-label" text-anchor="end">${i}</text>`;
+      }
+    }
+
+    function drawDraggable(x, y) {
+      // Remove previous draggable
+      if (draggable) draggable.remove();
+      const { px, py } = coordToPx(x, y);
+      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      circle.setAttribute('id', 'draggable');
+      circle.setAttribute('cx', px);
+      circle.setAttribute('cy', py);
+      circle.setAttribute('r', 10);
+      circle.setAttribute('fill', '#e74c3c');
+      circle.setAttribute('stroke', '#333');
+      circle.setAttribute('stroke-width', '2');
+      svg.appendChild(circle);
+      draggable = circle;
+      current = { x, y };
+      enableDrag();
+    }
+
+    function enableDrag() {
+      let dragging = false;
+      let offsetX, offsetY;
+      svg.onmousedown = function(e) {
+        if (e.target.id === 'draggable') {
+          dragging = true;
+          offsetX = e.offsetX - draggable.cx.baseVal.value;
+          offsetY = e.offsetY - draggable.cy.baseVal.value;
+        }
+      };
+      svg.onmousemove = function(e) {
+        if (dragging) {
+          // Snap to nearest grid point
+          let x = Math.round((e.offsetX - offset) / cellSize) + minX;
+          let y = Math.round((offset + gridSize * cellSize - e.offsetY) / cellSize) + minY;
+          x = Math.max(minX, Math.min(maxX, x));
+          y = Math.max(minY, Math.min(maxY, y));
+          const { px, py } = coordToPx(x, y);
+          draggable.setAttribute('cx', px);
+          draggable.setAttribute('cy', py);
+          current = { x, y };
+        }
+      };
+      svg.onmouseup = function(e) {
+        dragging = false;
+      };
+      svg.onmouseleave = function(e) {
+        dragging = false;
+      };
+    }
+
+    function newQuestion() {
+      // Random target point
+      target.x = Math.floor(Math.random() * (maxX - minX + 1)) + minX;
+      target.y = Math.floor(Math.random() * (maxY - minY + 1)) + minY;
+      questionDiv.textContent = `Drag the point to (${target.x}, ${target.y})`;
+      feedbackDiv.textContent = '';
+      drawDraggable(minX, minY); // Reset draggable
+    }
+
+    checkBtn.onclick = function() {
+      if (current.x === target.x && current.y === target.y) {
+        feedbackDiv.textContent = 'Correct! Next question...';
+        setTimeout(newQuestion, 1200);
+      } else {
+        feedbackDiv.textContent = 'Wrong! Try again.';
+      }
+    };
+
+    // Initial draw
+    drawGrid();
+    newQuestion();
+  </script>
+</body>
+</html>
